@@ -1,0 +1,40 @@
+{
+  "name": "@wwsrapport/client",
+  "version": "0.1.0",
+  "description": "Official TypeScript SDK for the WWSrapport API.",
+  "type": "module",
+  "license": "MIT",
+  "author": "WWSrapport",
+  "homepage": "https://wwsrapport.nl/api/docs",
+  "repository": {
+    "type": "git",
+    "url": "git+ssh://git@github.com/wwsrapport/typescript-client.git"
+  },
+  "bugs": {
+    "url": "https://github.com/wwsrapport/typescript-client/issues"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "pnpm build && node --test test/*.test.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.9",
+    "typescript": "^5.8.3"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
