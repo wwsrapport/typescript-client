@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ValidationError, WwsrapportClient } from '../dist/index.js';
+import { ValidationError, WwsrapportClient, parseWebhookEvent } from '../dist/index.js';
 
 test('creates report with authorization and idempotency headers', async () => {
   let captured;
@@ -51,4 +51,9 @@ test('downloads a document as ArrayBuffer', async () => {
 
   const bytes = await client.documents.downloadWwsReport('rpt_123');
   assert.equal(bytes.byteLength, 3);
+});
+
+test('exports API helpers from the package entrypoint', () => {
+  assert.equal(typeof WwsrapportClient, 'function');
+  assert.equal(typeof parseWebhookEvent, 'function');
 });

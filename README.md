@@ -22,13 +22,13 @@ pnpm add @wwsrapport/client
 ```
 
 ```ts
-import { WwsrapportClient } from '@wwsrapport/client';
+import { WwsrapportClient, type ReportResponse } from '@wwsrapport/client';
 
 const client = new WwsrapportClient({
   apiKey: process.env.WWSRAPPORT_API_KEY!,
 });
 
-const report = await client.reports.create(
+const report: ReportResponse = await client.reports.create(
   {
     address: {
       postcode: '3905RB',
@@ -42,6 +42,19 @@ const report = await client.reports.create(
 
 console.log(report.id, report.status);
 ```
+
+## Typed responses
+
+The SDK exports TypeScript types for the public API contract, including:
+
+- property prefill responses;
+- report creation, listing and calculation responses;
+- improvement advice responses;
+- document lists;
+- usage and rulesets;
+- webhook endpoints and delivery attempts.
+
+The runtime response stays the exact JSON returned by the API, while TypeScript gets safer autocompletion and compile-time checks.
 
 ## Webhooks
 

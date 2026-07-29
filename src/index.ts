@@ -2,6 +2,16 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 
 export type JsonObject = Record<string, unknown>;
 export type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+export type ApiResponse<T extends JsonObject> = T & {
+  data?: T;
+  meta?: JsonObject;
+  links?: JsonObject;
+};
+export type ApiCollectionResponse<T extends JsonObject> = JsonObject & {
+  data?: T[];
+  meta?: JsonObject;
+  links?: JsonObject;
+};
 
 export interface WwsrapportClientOptions {
   apiKey: string;
@@ -26,6 +36,122 @@ export interface ReportCreateInput {
   input?: JsonObject;
 }
 
+export interface PropertyPrefill extends JsonObject {
+  address?: AddressInput | JsonObject;
+  bag_id?: string | null;
+  energy_label?: string | null;
+  living_area_m2?: number | null;
+  woz_value?: number | null;
+  sources?: JsonObject;
+}
+
+export type PropertyPrefillResponse = ApiResponse<PropertyPrefill>;
+
+export interface ReportValidationResult extends JsonObject {
+  valid?: boolean;
+  errors?: Record<string, string[]>;
+  warnings?: string[];
+}
+
+export type ReportValidationResponse = ApiResponse<ReportValidationResult>;
+
+export interface ReportSummary extends JsonObject {
+  id?: string;
+  public_id?: string;
+  report_number?: string;
+  external_reference?: string | null;
+  status?: string;
+  status_label?: string;
+  address?: AddressInput | JsonObject;
+  points?: number | null;
+  max_rent_eur?: number | null;
+  rent_segment?: string | null;
+  ruleset_version?: string | null;
+  created_at?: string;
+  completed_at?: string | null;
+}
+
+export type ReportResponse = ApiResponse<ReportSummary>;
+export type ReportListResponse = ApiCollectionResponse<ReportSummary>;
+
+export interface CalculationCategory extends JsonObject {
+  key?: string;
+  label?: string;
+  points?: number | null;
+  status?: string | null;
+  rules?: JsonObject[];
+}
+
+export interface CalculationResult extends JsonObject {
+  report_id?: string;
+  points?: number | null;
+  max_rent_eur?: number | null;
+  rent_segment?: string | null;
+  ruleset_version?: string | null;
+  categories?: CalculationCategory[];
+  assumptions?: string[] | JsonObject[];
+  warnings?: string[] | JsonObject[];
+}
+
+export type CalculationResponse = ApiResponse<CalculationResult>;
+
+export interface ImprovementOpportunity extends JsonObject {
+  key?: string;
+  title?: string;
+  category?: string;
+  current_points?: number | null;
+  potential_points?: number | null;
+  point_gain?: number | null;
+  rent_impact_eur?: number | null;
+}
+
+export interface ImprovementAdvice extends JsonObject {
+  report_id?: string;
+  status?: string;
+  opportunities?: ImprovementOpportunity[];
+  current_points?: number | null;
+  target_points?: number | null;
+  possible_point_gain?: number | null;
+}
+
+export type ImprovementAdviceResponse = ApiResponse<ImprovementAdvice>;
+
+export interface DocumentSummary extends JsonObject {
+  id?: string;
+  type?: 'wws_report' | 'improvement_advice' | string;
+  status?: string;
+  filename?: string | null;
+  content_type?: string | null;
+  size_bytes?: number | null;
+  download_url?: string | null;
+  created_at?: string;
+}
+
+export type DocumentListResponse = ApiCollectionResponse<DocumentSummary>;
+
+export interface UsageSummary extends JsonObject {
+  period_start?: string;
+  period_end?: string;
+  reports_included?: number | null;
+  reports_used?: number | null;
+  reports_remaining?: number | null;
+  payment_hold?: boolean;
+}
+
+export type UsageCurrentResponse = ApiResponse<UsageSummary>;
+export type UsageHistoryResponse = ApiCollectionResponse<UsageSummary>;
+
+export interface RulesetSummary extends JsonObject {
+  id?: string;
+  version?: string;
+  label?: string;
+  valid_from?: string;
+  valid_until?: string | null;
+  status?: string;
+}
+
+export type RulesetListResponse = ApiCollectionResponse<RulesetSummary>;
+
 export interface WebhookCreateInput {
   url: string;
   events: string[];
@@ -39,6 +165,36 @@ export interface WebhookUpdateInput {
   description?: string | null;
   enabled?: boolean;
 }
+
+export interface WebhookEndpoint extends JsonObject {
+  id?: string;
+  url?: string;
+  events?: string[];
+  description?: string | null;
+  enabled?: boolean;
+  status?: string;
+  signing_secret?: string;
+  secret_hint?: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export type WebhookResponse = ApiResponse<WebhookEndpoint>;
+export type WebhookListResponse = ApiCollectionResponse<WebhookEndpoint>;
+
+export interface WebhookDelivery extends JsonObject {
+  id?: string;
+  webhook_id?: string;
+  event_type?: string;
+  status?: string;
+  attempt_count?: number | null;
+  response_status?: number | null;
+  next_retry_at?: string | null;
+  created_at?: string;
+}
+
+export type WebhookDeliveryResponse = ApiResponse<WebhookDelivery>;
+export type WebhookDeliveryListResponse = ApiCollectionResponse<WebhookDelivery>;
 
 export interface WwsWebhookEvent<T = unknown> {
   id?: string;
@@ -198,7 +354,7 @@ export class WwsrapportClient {
 class PropertiesResource {
   constructor(private readonly client: WwsrapportClient) {}
 
-  prefill(address: AddressInput): Promise<unknown> {
+  prefill(address: AddressInput): Promise<PropertyPrefillResponse> {
     return this.client.requestJson('POST', '/properties/prefill', { body: { address } });
   }
 }
@@ -206,11 +362,11 @@ class PropertiesResource {
 class ReportsResource {
   constructor(private readonly client: WwsrapportClient) {}
 
-  validate(input: JsonObject): Promise<unknown> {
+  validate(input: JsonObject): Promise<ReportValidationResponse> {
     return this.client.requestJson('POST', '/reports/validate', { body: input });
   }
 
-  create(input: ReportCreateInput, idempotencyKey: string): Promise<unknown> {
+  create(input: ReportCreateInput, idempotencyKey: string): Promise<ReportResponse> {
     if (!idempotencyKey) {
       throw new Error('Idempotency key is required when creating a report.');
     }
@@ -221,19 +377,19 @@ class ReportsResource {
     });
   }
 
-  list(query: Record<string, unknown> = {}): Promise<unknown> {
+  list(query: Record<string, unknown> = {}): Promise<ReportListResponse> {
     return this.client.requestJson('GET', '/reports', { query });
   }
 
-  get(reportId: string): Promise<unknown> {
+  get(reportId: string): Promise<ReportResponse> {
     return this.client.requestJson('GET', `/reports/${encodeURIComponent(reportId)}`);
   }
 
-  calculation(reportId: string): Promise<unknown> {
+  calculation(reportId: string): Promise<CalculationResponse> {
     return this.client.requestJson('GET', `/reports/${encodeURIComponent(reportId)}/calculation`);
   }
 
-  improvementAdvice(reportId: string): Promise<unknown> {
+  improvementAdvice(reportId: string): Promise<ImprovementAdviceResponse> {
     return this.client.requestJson('GET', `/reports/${encodeURIComponent(reportId)}/improvement-advice`);
   }
 }
@@ -241,7 +397,7 @@ class ReportsResource {
 class DocumentsResource {
   constructor(private readonly client: WwsrapportClient) {}
 
-  list(reportId: string): Promise<unknown> {
+  list(reportId: string): Promise<DocumentListResponse> {
     return this.client.requestJson('GET', `/reports/${encodeURIComponent(reportId)}/documents`);
   }
 
@@ -257,11 +413,11 @@ class DocumentsResource {
 class UsageResource {
   constructor(private readonly client: WwsrapportClient) {}
 
-  current(): Promise<unknown> {
+  current(): Promise<UsageCurrentResponse> {
     return this.client.requestJson('GET', '/usage/current');
   }
 
-  history(query: Record<string, unknown> = {}): Promise<unknown> {
+  history(query: Record<string, unknown> = {}): Promise<UsageHistoryResponse> {
     return this.client.requestJson('GET', '/usage/history', { query });
   }
 }
@@ -269,7 +425,7 @@ class UsageResource {
 class RulesetsResource {
   constructor(private readonly client: WwsrapportClient) {}
 
-  list(): Promise<unknown> {
+  list(): Promise<RulesetListResponse> {
     return this.client.requestJson('GET', '/rulesets');
   }
 }
@@ -277,19 +433,19 @@ class RulesetsResource {
 class WebhooksResource {
   constructor(private readonly client: WwsrapportClient) {}
 
-  list(): Promise<unknown> {
+  list(): Promise<WebhookListResponse> {
     return this.client.requestJson('GET', '/webhooks');
   }
 
-  create(input: WebhookCreateInput): Promise<unknown> {
+  create(input: WebhookCreateInput): Promise<WebhookResponse> {
     return this.client.requestJson('POST', '/webhooks', { body: input });
   }
 
-  get(webhookId: string): Promise<unknown> {
+  get(webhookId: string): Promise<WebhookResponse> {
     return this.client.requestJson('GET', `/webhooks/${encodeURIComponent(webhookId)}`);
   }
 
-  update(webhookId: string, input: WebhookUpdateInput): Promise<unknown> {
+  update(webhookId: string, input: WebhookUpdateInput): Promise<WebhookResponse> {
     return this.client.requestJson('PATCH', `/webhooks/${encodeURIComponent(webhookId)}`, { body: input });
   }
 
@@ -297,15 +453,15 @@ class WebhooksResource {
     return this.client.requestJson('DELETE', `/webhooks/${encodeURIComponent(webhookId)}`);
   }
 
-  sendTest(webhookId: string): Promise<unknown> {
+  sendTest(webhookId: string): Promise<WebhookDeliveryResponse> {
     return this.client.requestJson('POST', `/webhooks/${encodeURIComponent(webhookId)}/test`);
   }
 
-  deliveries(webhookId: string, query: Record<string, unknown> = {}): Promise<unknown> {
+  deliveries(webhookId: string, query: Record<string, unknown> = {}): Promise<WebhookDeliveryListResponse> {
     return this.client.requestJson('GET', `/webhooks/${encodeURIComponent(webhookId)}/deliveries`, { query });
   }
 
-  retryDelivery(webhookId: string, deliveryId: string): Promise<unknown> {
+  retryDelivery(webhookId: string, deliveryId: string): Promise<WebhookDeliveryResponse> {
     return this.client.requestJson('POST', `/webhooks/${encodeURIComponent(webhookId)}/deliveries/${encodeURIComponent(deliveryId)}/retry`);
   }
 }
