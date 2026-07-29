@@ -288,7 +288,7 @@ export async function verifyWebhookSignature(payload, headers, secret, options =
   }
 
   const expected = createHmac('sha256', secret)
-    .update(`${timestamp}.${payload.toString()}`)
+    .update(`${timestamp}.${payloadToString(payload)}`)
     .digest('hex');
 
   for (const part of signature.split(',')) {
@@ -307,7 +307,19 @@ export async function verifyWebhookSignature(payload, headers, secret, options =
 }
 
 export function parseWebhookEvent(payload) {
-  return JSON.parse(payload.toString());
+  return JSON.parse(payloadToString(payload));
+}
+
+function payloadToString(payload) {
+  if (typeof payload === 'string') {
+    return payload;
+  }
+
+  if (payload instanceof ArrayBuffer) {
+    return Buffer.from(payload).toString('utf8');
+  }
+
+  return Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength).toString('utf8');
 }
 
 function getHeader(headers, name) {

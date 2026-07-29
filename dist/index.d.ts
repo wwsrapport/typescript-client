@@ -39,6 +39,7 @@ export interface WwsWebhookEvent<T = unknown> {
     data: T;
     [key: string]: unknown;
 }
+export type WebhookPayload = string | ArrayBuffer | Uint8Array;
 export declare class WwsrapportError extends Error {
     readonly status: number;
     readonly problem?: JsonObject;
@@ -109,8 +110,8 @@ export declare class WwsrapportClient {
         headers?: Record<string, string>;
     }): Promise<ArrayBuffer>;
 }
-export declare function verifyWebhookSignature(payload: string | Buffer, headers: Headers | Record<string, string | string[] | undefined>, secret: string, options?: {
+export declare function verifyWebhookSignature(payload: WebhookPayload, headers: Headers | Record<string, string | string[] | undefined>, secret: string, options?: {
     toleranceSeconds?: number;
     now?: number;
 }): Promise<boolean>;
-export declare function parseWebhookEvent<T = unknown>(payload: string | Buffer): WwsWebhookEvent<T>;
+export declare function parseWebhookEvent<T = unknown>(payload: WebhookPayload): WwsWebhookEvent<T>;

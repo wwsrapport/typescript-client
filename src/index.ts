@@ -331,8 +331,10 @@ function errorClassForStatus(status: number): typeof WwsrapportError {
   }
 }
 
+export type WebhookPayload = string | ArrayBuffer | Uint8Array;
+
 export async function verifyWebhookSignature(
-  payload: string | Buffer,
+  payload: WebhookPayload,
   headers: Headers | Record<string, string | string[] | undefined>,
   secret: string,
   options: { toleranceSeconds?: number; now?: number } = {}
@@ -353,7 +355,7 @@ export async function verifyWebhookSignature(
   }
 
   const expected = createHmac('sha256', secret)
-    .update(`${timestamp}.${payload.toString()}`)
+    .update(`${timestamp}.${payloadToString(payload)}`)
     .digest('hex');
 
   for (const part of signature.split(',')) {
@@ -371,8 +373,20 @@ export async function verifyWebhookSignature(
   return false;
 }
 
-export function parseWebhookEvent<T = unknown>(payload: string | Buffer): WwsWebhookEvent<T> {
-  return JSON.parse(payload.toString()) as WwsWebhookEvent<T>;
+export function parseWebhookEvent<T = unknown>(payload: WebhookPayload): WwsWebhookEvent<T> {
+  return JSON.parse(payloadToString(payload)) as WwsWebhookEvent<T>;
+}
+
+function payloadToString(payload: WebhookPayload): string {
+  if (typeof payload === 'string') {
+    return payload;
+  }
+
+  if (payload instanceof ArrayBuffer) {
+    return Buffer.from(payload).toString('utf8');
+  }
+
+  return Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength).toString('utf8');
 }
 
 function getHeader(headers: Headers | Record<string, string | string[] | undefined>, name: string): string | undefined {
