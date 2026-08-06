@@ -67,7 +67,7 @@ export class WwsrapportClient {
                 Accept: 'application/json',
                 'Content-Type': 'application/json',
                 Authorization: `Bearer ${this.apiKey}`,
-                'X-WWSrapport-Client': '@wwsrapport/client/0.1.0',
+                'X-WWSrapport-Client': '@wwsrapport/client/0.2.0',
                 ...options.headers,
             },
             body: options.body === undefined ? undefined : JSON.stringify(options.body),
@@ -80,7 +80,7 @@ export class WwsrapportClient {
             headers: {
                 Accept: 'application/pdf, application/octet-stream',
                 Authorization: `Bearer ${this.apiKey}`,
-                'X-WWSrapport-Client': '@wwsrapport/client/0.1.0',
+                'X-WWSrapport-Client': '@wwsrapport/client/0.2.0',
                 ...options.headers,
             },
         });
