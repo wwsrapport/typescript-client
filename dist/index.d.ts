@@ -1,5 +1,7 @@
 export type JsonObject = Record<string, unknown>;
 export type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+export declare const WEBHOOK_EVENTS: readonly ["report.queued", "report.processing", "report.calculation.ready", "report.improvement-advice.ready", "report.blockchain.finalized", "report.completed", "report.failed", "report.issued", "report.signature.completed", "report.signature.failed", "report.registry.submitted", "report.registry.confirmed", "report.registry.failed", "report.superseded", "report.cancelled", "report.documents.ready", "report.document.failed", "monitor.created", "monitor.updated", "monitor.check_completed", "monitor.event_created", "monitor.event_resolved", "impact_preview.created", "listing_check.completed", "report_job.updated", "ruleset.changed", "source.freshness_warning"];
+export type WebhookEventType = typeof WEBHOOK_EVENTS[number];
 export type ApiResponse<T extends JsonObject> = T & {
     data?: T;
     meta?: JsonObject;
@@ -173,7 +175,6 @@ export interface WwsWebhookEvent<T = unknown> {
     data: T;
     [key: string]: unknown;
 }
-export type WebhookPayload = string | ArrayBuffer | Uint8Array;
 export declare class WwsrapportError extends Error {
     readonly status: number;
     readonly problem?: JsonObject;
@@ -200,39 +201,13 @@ export declare class WwsrapportClient {
     readonly baseUrl: string;
     readonly apiKey: string;
     readonly fetch: FetchLike;
-    readonly properties: {
-        prefill(address: AddressInput): Promise<PropertyPrefillResponse>;
-    };
-    readonly reports: {
-        validate(input: JsonObject): Promise<ReportValidationResponse>;
-        create(input: ReportCreateInput, idempotencyKey: string): Promise<ReportResponse>;
-        list(query?: Record<string, unknown>): Promise<ReportListResponse>;
-        get(reportId: string): Promise<ReportResponse>;
-        calculation(reportId: string): Promise<CalculationResponse>;
-        improvementAdvice(reportId: string): Promise<ImprovementAdviceResponse>;
-    };
-    readonly documents: {
-        list(reportId: string): Promise<DocumentListResponse>;
-        downloadWwsReport(reportId: string): Promise<ArrayBuffer>;
-        downloadImprovementAdvice(reportId: string): Promise<ArrayBuffer>;
-    };
-    readonly usage: {
-        current(): Promise<UsageCurrentResponse>;
-        history(query?: Record<string, unknown>): Promise<UsageHistoryResponse>;
-    };
-    readonly rulesets: {
-        list(): Promise<RulesetListResponse>;
-    };
-    readonly webhooks: {
-        list(): Promise<WebhookListResponse>;
-        create(input: WebhookCreateInput): Promise<WebhookResponse>;
-        get(webhookId: string): Promise<WebhookResponse>;
-        update(webhookId: string, input: WebhookUpdateInput): Promise<WebhookResponse>;
-        delete(webhookId: string): Promise<void>;
-        sendTest(webhookId: string): Promise<WebhookDeliveryResponse>;
-        deliveries(webhookId: string, query?: Record<string, unknown>): Promise<WebhookDeliveryListResponse>;
-        retryDelivery(webhookId: string, deliveryId: string): Promise<WebhookDeliveryResponse>;
-    };
+    readonly properties: PropertiesResource;
+    readonly reports: ReportsResource;
+    readonly documents: DocumentsResource;
+    readonly usage: UsageResource;
+    readonly rulesets: RulesetsResource;
+    readonly webhooks: WebhooksResource;
+    readonly registry: RegistryResource;
     constructor(options: WwsrapportClientOptions);
     requestJson<T = unknown>(method: string, path: string, options?: {
         body?: unknown;
@@ -243,9 +218,67 @@ export declare class WwsrapportClient {
         query?: Record<string, unknown>;
         headers?: Record<string, string>;
     }): Promise<ArrayBuffer>;
+    private url;
+    private handleJsonResponse;
+    private throwApiError;
 }
+declare class PropertiesResource {
+    private readonly client;
+    constructor(client: WwsrapportClient);
+    prefill(address: AddressInput): Promise<PropertyPrefillResponse>;
+}
+declare class ReportsResource {
+    private readonly client;
+    constructor(client: WwsrapportClient);
+    validate(input: JsonObject): Promise<ReportValidationResponse>;
+    create(input: ReportCreateInput, idempotencyKey: string): Promise<ReportResponse>;
+    list(query?: Record<string, unknown>): Promise<ReportListResponse>;
+    get(reportId: string): Promise<ReportResponse>;
+    calculation(reportId: string): Promise<CalculationResponse>;
+    improvementAdvice(reportId: string): Promise<ImprovementAdviceResponse>;
+    verification(reportId: string): Promise<JsonObject>;
+}
+declare class RegistryResource {
+    private readonly client;
+    constructor(client: WwsrapportClient);
+    deriveBagReference(bagVboId: string): Promise<JsonObject>;
+    searchByBag(bagVboId: string): Promise<JsonObject>;
+}
+declare class DocumentsResource {
+    private readonly client;
+    constructor(client: WwsrapportClient);
+    list(reportId: string): Promise<DocumentListResponse>;
+    downloadWwsReport(reportId: string): Promise<ArrayBuffer>;
+    downloadImprovementAdvice(reportId: string): Promise<ArrayBuffer>;
+}
+declare class UsageResource {
+    private readonly client;
+    constructor(client: WwsrapportClient);
+    current(): Promise<UsageCurrentResponse>;
+    history(query?: Record<string, unknown>): Promise<UsageHistoryResponse>;
+}
+declare class RulesetsResource {
+    private readonly client;
+    constructor(client: WwsrapportClient);
+    list(): Promise<RulesetListResponse>;
+}
+declare class WebhooksResource {
+    private readonly client;
+    constructor(client: WwsrapportClient);
+    list(): Promise<WebhookListResponse>;
+    create(input: WebhookCreateInput): Promise<WebhookResponse>;
+    get(webhookId: string): Promise<WebhookResponse>;
+    update(webhookId: string, input: WebhookUpdateInput): Promise<WebhookResponse>;
+    delete(webhookId: string): Promise<void>;
+    sendTest(webhookId: string): Promise<WebhookDeliveryResponse>;
+    deliveries(webhookId: string, query?: Record<string, unknown>): Promise<WebhookDeliveryListResponse>;
+    retryDelivery(webhookId: string, deliveryId: string): Promise<WebhookDeliveryResponse>;
+}
+export type WebhookPayload = string | ArrayBuffer | Uint8Array;
 export declare function verifyWebhookSignature(payload: WebhookPayload, headers: Headers | Record<string, string | string[] | undefined>, secret: string, options?: {
     toleranceSeconds?: number;
     now?: number;
 }): Promise<boolean>;
 export declare function parseWebhookEvent<T = unknown>(payload: WebhookPayload): WwsWebhookEvent<T>;
+export {};
+//# sourceMappingURL=index.d.ts.map
