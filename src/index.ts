@@ -2,6 +2,8 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 
 export type JsonObject = Record<string, unknown>;
 export type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+export const WEBHOOK_EVENTS = ['report.queued','report.processing','report.calculation.ready','report.improvement-advice.ready','report.blockchain.finalized','report.completed','report.failed','report.issued','report.signature.completed','report.signature.failed','report.registry.submitted','report.registry.confirmed','report.registry.failed','report.superseded','report.cancelled','report.documents.ready','report.document.failed','monitor.created','monitor.updated','monitor.check_completed','monitor.event_created','monitor.event_resolved','impact_preview.created','listing_check.completed','report_job.updated','ruleset.changed','source.freshness_warning'] as const;
+export type WebhookEventType = typeof WEBHOOK_EVENTS[number];
 export type ApiResponse<T extends JsonObject> = T & {
   data?: T;
   meta?: JsonObject;
@@ -243,6 +245,7 @@ export class WwsrapportClient {
   readonly usage: UsageResource;
   readonly rulesets: RulesetsResource;
   readonly webhooks: WebhooksResource;
+  readonly registry: RegistryResource;
 
   constructor(options: WwsrapportClientOptions) {
     if (!options.apiKey) {
@@ -263,6 +266,7 @@ export class WwsrapportClient {
     this.usage = new UsageResource(this);
     this.rulesets = new RulesetsResource(this);
     this.webhooks = new WebhooksResource(this);
+    this.registry = new RegistryResource(this);
   }
 
   async requestJson<T = unknown>(
@@ -392,6 +396,28 @@ class ReportsResource {
   improvementAdvice(reportId: string): Promise<ImprovementAdviceResponse> {
     return this.client.requestJson('GET', `/reports/${encodeURIComponent(reportId)}/improvement-advice`);
   }
+
+  verification(reportId: string): Promise<JsonObject> {
+    return this.client.requestJson('GET', `/reports/${encodeURIComponent(reportId)}/verification`);
+  }
+}
+
+class RegistryResource {
+  constructor(private readonly client: WwsrapportClient) {}
+
+  deriveBagReference(bagVboId: string): Promise<JsonObject> {
+    assertBagVboId(bagVboId);
+    return this.client.requestJson('POST', '/registry/bag-reference', { body: { bagVboId } });
+  }
+
+  searchByBag(bagVboId: string): Promise<JsonObject> {
+    assertBagVboId(bagVboId);
+    return this.client.requestJson('POST', '/registry/search-by-bag', { body: { bagVboId } });
+  }
+}
+
+function assertBagVboId(value: string): void {
+  if (!/^[0-9]{16}$/.test(value)) throw new Error('BAG verblijfsobject ID must contain exactly sixteen digits.');
 }
 
 class DocumentsResource {

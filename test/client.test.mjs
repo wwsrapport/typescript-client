@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ValidationError, WwsrapportClient, parseWebhookEvent } from '../dist/index.js';
+import { ValidationError, WEBHOOK_EVENTS, WwsrapportClient, parseWebhookEvent } from '../dist/index.js';
+
+test('derives BAG reference through registry API and exports every webhook event', async () => {
+  let captured;
+  const client = new WwsrapportClient({ apiKey: 'test_key', baseUrl: 'https://api.example.test/v1', fetch: async (url, init) => {
+    captured = { url, init };
+    return new Response(JSON.stringify({ data: { bagReference: 'reference' } }), { status: 200 });
+  }});
+  await client.registry.deriveBagReference('0123456789012345');
+  assert.equal(captured.url, 'https://api.example.test/v1/registry/bag-reference');
+  assert.equal(WEBHOOK_EVENTS.length, 27);
+});
 
 test('creates report with authorization and idempotency headers', async () => {
   let captured;

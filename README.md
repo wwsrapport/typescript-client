@@ -2,6 +2,8 @@
 
 Official TypeScript SDK for the WWSrapport API.
 
+`client.registry.deriveBagReference()`, `client.registry.searchByBag()` and `client.reports.verification()` expose the Solana attestation flow. `WEBHOOK_EVENTS` contains all 27 supported event types.
+
 ## Official Links
 
 - API overview and Swagger: [wwsrapport.nl/api/docs](https://wwsrapport.nl/api/docs)
