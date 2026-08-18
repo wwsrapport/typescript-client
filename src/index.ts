@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 
 export type JsonObject = Record<string, unknown>;
 export type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
@@ -16,9 +16,38 @@ export type ApiCollectionResponse<T extends JsonObject> = JsonObject & {
 };
 
 export interface WwsrapportClientOptions {
-  apiKey: string;
+  apiKey?: string;
+  oauth?: OAuthClientCredentialsOptions;
   baseUrl?: string;
   fetch?: FetchLike;
+  requestContext?: PublicSectorRequestContext;
+  apiVersion?: string;
+}
+
+export interface OAuthClientCredentialsOptions {
+  clientId: string;
+  clientSecret: string;
+  scopes?: string[];
+  tokenUrl?: string;
+}
+
+export interface PublicSectorRequestContext {
+  municipalityCode?: string;
+  purposeCode?: string;
+  caseReference?: string;
+  clientReference?: string;
+}
+
+export interface BatchCreateInput {
+  type: 'address_check' | 'report_job';
+  externalReference: string;
+  items: JsonObject[];
+}
+
+export interface HumanReviewInput {
+  status: 'approved' | 'rejected' | 'requires_changes';
+  reviewedByReference: string;
+  outcome: string;
 }
 
 export interface AddressInput {
@@ -236,8 +265,12 @@ export class RateLimitError extends WwsrapportError {}
 
 export class WwsrapportClient {
   readonly baseUrl: string;
-  readonly apiKey: string;
+  readonly apiKey?: string;
   readonly fetch: FetchLike;
+  readonly oauth?: OAuthClientCredentialsOptions;
+  readonly requestContext?: PublicSectorRequestContext;
+  readonly apiVersion: string;
+  private oauthToken?: { value: string; expiresAt: number };
 
   readonly properties: PropertiesResource;
   readonly reports: ReportsResource;
@@ -246,13 +279,22 @@ export class WwsrapportClient {
   readonly rulesets: RulesetsResource;
   readonly webhooks: WebhooksResource;
   readonly registry: RegistryResource;
+  readonly batches: BatchesResource;
+  readonly tenantLifecycle: TenantLifecycleResource;
 
   constructor(options: WwsrapportClientOptions) {
-    if (!options.apiKey) {
-      throw new Error('WWSrapport API key is required.');
+    if (!options.apiKey && !options.oauth) {
+      throw new Error('A WWSrapport API key or OAuth client credentials are required.');
+    }
+    if (options.apiKey && options.oauth) {
+      throw new Error('Pass either an API key or OAuth client credentials, not both.');
+    }
+    if (options.oauth && (!options.oauth.clientId || !options.oauth.clientSecret)) {
+      throw new Error('OAuth clientId and clientSecret are required.');
     }
 
     this.apiKey = options.apiKey;
+    this.oauth = options.oauth;
     this.baseUrl = (options.baseUrl ?? 'https://wwsrapport.nl/v1').replace(/\/+$/, '');
     this.fetch = options.fetch ?? globalThis.fetch?.bind(globalThis);
 
@@ -267,6 +309,10 @@ export class WwsrapportClient {
     this.rulesets = new RulesetsResource(this);
     this.webhooks = new WebhooksResource(this);
     this.registry = new RegistryResource(this);
+    this.batches = new BatchesResource(this);
+    this.tenantLifecycle = new TenantLifecycleResource(this);
+    this.requestContext = options.requestContext;
+    this.apiVersion = options.apiVersion ?? '1.2.0';
   }
 
   async requestJson<T = unknown>(
@@ -274,13 +320,18 @@ export class WwsrapportClient {
     path: string,
     options: { body?: unknown; query?: Record<string, unknown>; headers?: Record<string, string> } = {}
   ): Promise<T> {
+    const requestId = `req_${randomUUID()}`;
     const response = await this.fetch(this.url(path, options.query), {
       method,
       headers: {
         Accept: 'application/json',
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${this.apiKey}`,
-        'X-WWSrapport-Client': '@wwsrapport/client/0.2.1',
+        Authorization: `Bearer ${await this.accessToken()}`,
+        'X-WWSrapport-Client': '@wwsrapport/client/0.3.0',
+        'X-Request-Id': requestId,
+        'X-Correlation-Id': requestId,
+        'API-Version': this.apiVersion,
+        ...this.contextHeaders(),
         ...options.headers,
       },
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
@@ -294,12 +345,17 @@ export class WwsrapportClient {
     path: string,
     options: { query?: Record<string, unknown>; headers?: Record<string, string> } = {}
   ): Promise<ArrayBuffer> {
+    const requestId = `req_${randomUUID()}`;
     const response = await this.fetch(this.url(path, options.query), {
       method,
       headers: {
         Accept: 'application/pdf, application/octet-stream',
-        Authorization: `Bearer ${this.apiKey}`,
-        'X-WWSrapport-Client': '@wwsrapport/client/0.2.1',
+        Authorization: `Bearer ${await this.accessToken()}`,
+        'X-WWSrapport-Client': '@wwsrapport/client/0.3.0',
+        'X-Request-Id': requestId,
+        'X-Correlation-Id': requestId,
+        'API-Version': this.apiVersion,
+        ...this.contextHeaders(),
         ...options.headers,
       },
     });
@@ -325,6 +381,40 @@ export class WwsrapportClient {
     return url.toString();
   }
 
+  private contextHeaders(): Record<string, string> {
+    const context = this.requestContext;
+    return Object.fromEntries(Object.entries({
+      'X-WWS-Municipality-Code': context?.municipalityCode,
+      'X-WWS-Purpose-Code': context?.purposeCode,
+      'X-WWS-Case-Reference': context?.caseReference,
+      'X-WWS-Client-Reference': context?.clientReference,
+    }).filter((entry): entry is [string, string] => Boolean(entry[1])));
+  }
+
+  private async accessToken(): Promise<string> {
+    if (this.apiKey) return this.apiKey;
+    if (this.oauthToken && Date.now() < this.oauthToken.expiresAt - 30_000) return this.oauthToken.value;
+
+    const oauth = this.oauth!;
+    const body = new URLSearchParams({ grant_type: 'client_credentials' });
+    if (oauth.scopes?.length) body.set('scope', oauth.scopes.join(' '));
+    const tokenUrl = oauth.tokenUrl ?? `${new URL(this.baseUrl).origin}/oauth/token`;
+    const response = await this.fetch(tokenUrl, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Authorization: `Basic ${Buffer.from(`${oauth.clientId}:${oauth.clientSecret}`).toString('base64')}`,
+      },
+      body: body.toString(),
+    });
+    if (!response.ok) await this.throwApiError(response);
+    const payload = await response.json() as { access_token?: string; expires_in?: number };
+    if (!payload.access_token) throw new AuthenticationError('OAuth server did not issue an access token.', response.status);
+    this.oauthToken = { value: payload.access_token, expiresAt: Date.now() + Math.max(60, payload.expires_in ?? 300) * 1000 };
+    return this.oauthToken.value;
+  }
+
   private async handleJsonResponse<T>(response: Response): Promise<T> {
     if (!response.ok) {
       await this.throwApiError(response);
@@ -339,7 +429,7 @@ export class WwsrapportClient {
 
   private async throwApiError(response: Response): Promise<never> {
     const text = await response.text();
-    const requestId = response.headers.get('X-Request-Id') ?? response.headers.get('x-request-id') ?? undefined;
+    const requestId = response.headers.get('X-WWS-Request-Id') ?? response.headers.get('X-Request-Id') ?? undefined;
     let problem: JsonObject | undefined;
 
     try {
@@ -349,7 +439,7 @@ export class WwsrapportClient {
     }
 
     const message = String(problem?.detail ?? problem?.message ?? problem?.title ?? `WWSrapport API request failed with status ${response.status}`);
-    const ErrorClass = errorClassForStatus(response.status);
+    const ErrorClass = errorClassForStatus(response.status, problem);
 
     throw new ErrorClass(message, response.status, problem, text, requestId);
   }
@@ -399,6 +489,51 @@ class ReportsResource {
 
   verification(reportId: string): Promise<JsonObject> {
     return this.client.requestJson('GET', `/reports/${encodeURIComponent(reportId)}/verification`);
+  }
+
+  submitHumanReview(reportId: string, review: HumanReviewInput, idempotencyKey: string): Promise<ReportResponse> {
+    return this.client.requestJson('POST', `/reports/${encodeURIComponent(reportId)}/human-review`, {
+      body: review,
+      headers: { 'Idempotency-Key': idempotencyKey },
+    });
+  }
+}
+
+class BatchesResource {
+  constructor(private readonly client: WwsrapportClient) {}
+
+  create(input: BatchCreateInput, idempotencyKey: string): Promise<JsonObject> {
+    return this.client.requestJson('POST', '/batches', { body: input, headers: { 'Idempotency-Key': idempotencyKey } });
+  }
+
+  get(batchId: string): Promise<JsonObject> {
+    return this.client.requestJson('GET', `/batches/${encodeURIComponent(batchId)}`);
+  }
+
+  retry(batchId: string, idempotencyKey: string): Promise<JsonObject> {
+    return this.client.requestJson('POST', `/batches/${encodeURIComponent(batchId)}/retry`, { headers: { 'Idempotency-Key': idempotencyKey } });
+  }
+}
+
+class TenantLifecycleResource {
+  constructor(private readonly client: WwsrapportClient) {}
+
+  requestExport(idempotencyKey: string): Promise<JsonObject> {
+    return this.client.requestJson('POST', '/exports', { headers: { 'Idempotency-Key': idempotencyKey } });
+  }
+
+  getExport(exportId: string): Promise<JsonObject> {
+    return this.client.requestJson('GET', `/exports/${encodeURIComponent(exportId)}`);
+  }
+
+  createExportDownloadUrl(exportId: string): Promise<JsonObject> {
+    return this.client.requestJson('POST', `/exports/${encodeURIComponent(exportId)}/download-url`);
+  }
+
+  requestOffboarding(requestedByReference: string): Promise<JsonObject> {
+    return this.client.requestJson('POST', '/offboarding', { body: {
+      confirmation: 'REQUEST_OFFBOARDING', requested_by_reference: requestedByReference,
+    }});
   }
 }
 
@@ -492,7 +627,8 @@ class WebhooksResource {
   }
 }
 
-function errorClassForStatus(status: number): typeof WwsrapportError {
+function errorClassForStatus(status: number, problem?: JsonObject): typeof WwsrapportError {
+  if (status === 400 && ['invalid_input', 'validation_error'].includes(String(problem?.code ?? ''))) return ValidationError;
   switch (status) {
     case 401:
       return AuthenticationError;

@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.3.0] - 2026-08-18
+
+### Added
+
+- OAuth 2.0 client credentials with cached short-lived tokens.
+- Public-sector municipality, purpose, case and application context.
+- Batch, human-review, tenant-export and controlled offboarding resources.
+- API version, request ID and correlation ID headers.
+
+### Changed
+
+- API-key construction remains backwards compatible.
+- NLGov `400 invalid_input` is exposed as `ValidationError` alongside HTTP 422.
+
 ## [0.2.1] - 2026-08-06
 
 ### Added

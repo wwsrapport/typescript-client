@@ -1,6 +1,6 @@
 {
   "name": "@wwsrapport/client",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Official TypeScript SDK for the WWSrapport API.",
   "type": "module",
   "license": "MIT",
@@ -27,7 +27,7 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "pnpm build && node --test test/*.test.mjs",
+    "test": "npm run build && node --test test/*.test.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {

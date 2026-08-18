@@ -13,9 +13,34 @@ export type ApiCollectionResponse<T extends JsonObject> = JsonObject & {
     links?: JsonObject;
 };
 export interface WwsrapportClientOptions {
-    apiKey: string;
+    apiKey?: string;
+    oauth?: OAuthClientCredentialsOptions;
     baseUrl?: string;
     fetch?: FetchLike;
+    requestContext?: PublicSectorRequestContext;
+    apiVersion?: string;
+}
+export interface OAuthClientCredentialsOptions {
+    clientId: string;
+    clientSecret: string;
+    scopes?: string[];
+    tokenUrl?: string;
+}
+export interface PublicSectorRequestContext {
+    municipalityCode?: string;
+    purposeCode?: string;
+    caseReference?: string;
+    clientReference?: string;
+}
+export interface BatchCreateInput {
+    type: 'address_check' | 'report_job';
+    externalReference: string;
+    items: JsonObject[];
+}
+export interface HumanReviewInput {
+    status: 'approved' | 'rejected' | 'requires_changes';
+    reviewedByReference: string;
+    outcome: string;
 }
 export interface AddressInput {
     postcode: string;
@@ -199,8 +224,12 @@ export declare class RateLimitError extends WwsrapportError {
 }
 export declare class WwsrapportClient {
     readonly baseUrl: string;
-    readonly apiKey: string;
+    readonly apiKey?: string;
     readonly fetch: FetchLike;
+    readonly oauth?: OAuthClientCredentialsOptions;
+    readonly requestContext?: PublicSectorRequestContext;
+    readonly apiVersion: string;
+    private oauthToken?;
     readonly properties: PropertiesResource;
     readonly reports: ReportsResource;
     readonly documents: DocumentsResource;
@@ -208,6 +237,8 @@ export declare class WwsrapportClient {
     readonly rulesets: RulesetsResource;
     readonly webhooks: WebhooksResource;
     readonly registry: RegistryResource;
+    readonly batches: BatchesResource;
+    readonly tenantLifecycle: TenantLifecycleResource;
     constructor(options: WwsrapportClientOptions);
     requestJson<T = unknown>(method: string, path: string, options?: {
         body?: unknown;
@@ -219,6 +250,8 @@ export declare class WwsrapportClient {
         headers?: Record<string, string>;
     }): Promise<ArrayBuffer>;
     private url;
+    private contextHeaders;
+    private accessToken;
     private handleJsonResponse;
     private throwApiError;
 }
@@ -237,6 +270,22 @@ declare class ReportsResource {
     calculation(reportId: string): Promise<CalculationResponse>;
     improvementAdvice(reportId: string): Promise<ImprovementAdviceResponse>;
     verification(reportId: string): Promise<JsonObject>;
+    submitHumanReview(reportId: string, review: HumanReviewInput, idempotencyKey: string): Promise<ReportResponse>;
+}
+declare class BatchesResource {
+    private readonly client;
+    constructor(client: WwsrapportClient);
+    create(input: BatchCreateInput, idempotencyKey: string): Promise<JsonObject>;
+    get(batchId: string): Promise<JsonObject>;
+    retry(batchId: string, idempotencyKey: string): Promise<JsonObject>;
+}
+declare class TenantLifecycleResource {
+    private readonly client;
+    constructor(client: WwsrapportClient);
+    requestExport(idempotencyKey: string): Promise<JsonObject>;
+    getExport(exportId: string): Promise<JsonObject>;
+    createExportDownloadUrl(exportId: string): Promise<JsonObject>;
+    requestOffboarding(requestedByReference: string): Promise<JsonObject>;
 }
 declare class RegistryResource {
     private readonly client;
